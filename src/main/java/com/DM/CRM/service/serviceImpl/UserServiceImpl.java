@@ -1,0 +1,200 @@
+package com.DM.CRM.service.serviceImpl;
+
+import com.DM.CRM.dto.requestDto.UserClientAccessRequest;
+import com.DM.CRM.dto.requestDto.UserRequest;
+import com.DM.CRM.dto.responseDto.PageResponse;
+import com.DM.CRM.dto.responseDto.UserClientAccessResponse;
+import com.DM.CRM.dto.responseDto.UserResponse;
+import com.DM.CRM.entity.User;
+import com.DM.CRM.entity.UserClientAccess;
+import com.DM.CRM.enums.AuditCategory;
+import com.DM.CRM.enums.EntityStatus;
+import com.DM.CRM.enums.Role;
+import com.DM.CRM.exception.ConflictException;
+import com.DM.CRM.exception.NotFoundException;
+import com.DM.CRM.exception.ValidationException;
+import com.DM.CRM.mapper.UserMapper;
+import com.DM.CRM.repository.UserClientAccessRepository;
+import com.DM.CRM.repository.UserRepository;
+import com.DM.CRM.security.CurrentUserService;
+import com.DM.CRM.service.AuditService;
+import com.DM.CRM.service.UserService;
+import com.DM.CRM.util.PasswordPolicy;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Step 2 covers the basics (list, get, create, update, assign clients), with audit calls from Step 3.
+ * Step 4 adds invite, activate and status change.
+ */
+@Service
+@Transactional
+public class UserServiceImpl implements UserService {
+
+    private final UserRepository userRepository;
+    private final UserClientAccessRepository accessRepository;
+    private final CurrentUserService currentUserService;
+    private final PasswordEncoder passwordEncoder;
+    private final UserMapper userMapper;
+    private final AuditService auditService;
+
+    public UserServiceImpl(UserRepository userRepository,
+                           UserClientAccessRepository accessRepository,
+                           CurrentUserService currentUserService,
+                           PasswordEncoder passwordEncoder,
+                           UserMapper userMapper,
+                           AuditService auditService) {
+        this.userRepository = userRepository;
+        this.accessRepository = accessRepository;
+        this.currentUserService = currentUserService;
+        this.passwordEncoder = passwordEncoder;
+        this.userMapper = userMapper;
+        this.auditService = auditService;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<UserResponse> list(String q, Role role, EntityStatus status, int page, int size) {
+        currentUserService.assertAnyRole(Role.OWNER, Role.MANAGER);
+
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by("fullName").ascending());
+        String search = (q == null || q.isBlank()) ? null : q.trim();
+        Page<User> result = userRepository.search(search, role, status, pageable);
+        return PageResponse.of(userMapper.toResponses(result.getContent()), result);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserResponse get(Long id) {
+        currentUserService.assertAnyRole(Role.OWNER, Role.MANAGER);
+
+        return userMapper.toResponse(findUser(id));
+    }
+
+    @Override
+    public UserResponse create(UserRequest request) {
+        currentUserService.assertAnyRole(Role.OWNER);
+
+        String email = normalizeEmail(request.email());
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new ConflictException("A user with this email already exists");
+        }
+        if (request.password() == null || request.password().isBlank()) {
+            throw new ValidationException("Password is required");
+        }
+        PasswordPolicy.validate(request.password());
+        if (request.role().isClientRole() && request.clientId() == null) {
+            throw new ValidationException("Client users must be linked to one client");
+        }
+        // Step 5: also check that the client exists once the clients table is there.
+
+        User user = new User();
+        user.setEmail(email);
+        user.setFullName(request.fullName().trim());
+        user.setPhone(blankToNull(request.phone()));
+        user.setRole(request.role());
+        user.setClientId(request.role().isClientRole() ? request.clientId() : null);
+        user.setStatus(EntityStatus.ACTIVE);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setPasswordChangedAt(Instant.now());
+        User saved = userRepository.save(user);
+
+        auditService.record(AuditCategory.USER_ACCESS, null, saved.getId(),
+                "Created user " + email + " as " + saved.getRole().getLabel());
+        return userMapper.toResponse(saved);
+    }
+
+    @Override
+    public UserResponse update(Long id, UserRequest request) {
+        currentUserService.assertAnyRole(Role.OWNER);
+
+        User user = findUser(id);
+        Role newRole = request.role();
+        if (user.getRole() == Role.OWNER && newRole != Role.OWNER
+                && user.getStatus() == EntityStatus.ACTIVE
+                && userRepository.countByRoleAndStatus(Role.OWNER, EntityStatus.ACTIVE) < 2) {
+            throw new ValidationException("Keep at least one active agency owner");
+        }
+        if (newRole.isClientRole() && request.clientId() == null) {
+            throw new ValidationException("Client users must be linked to one client");
+        }
+
+        user.setFullName(request.fullName().trim());
+        user.setPhone(blankToNull(request.phone()));
+        user.setRole(newRole);
+        if (newRole.isClientRole()) {
+            user.setClientId(request.clientId());
+            // a client user uses users.client_id, so staff assignments no longer apply
+            accessRepository.deleteAll(accessRepository.findByUserId(user.getId()));
+        } else {
+            user.setClientId(null);
+        }
+        if (newRole == Role.OWNER) {
+            accessRepository.deleteAll(accessRepository.findByUserId(user.getId()));
+        }
+        User saved = userRepository.save(user);
+
+        auditService.record(AuditCategory.USER_ACCESS, null, saved.getId(),
+                "Updated user " + saved.getEmail() + ", role " + saved.getRole().getLabel());
+        return userMapper.toResponse(saved);
+    }
+
+    @Override
+    public UserClientAccessResponse assignClients(Long id, UserClientAccessRequest request) {
+        currentUserService.assertAnyRole(Role.OWNER);
+
+        User user = findUser(id);
+        if (user.getRole() == Role.OWNER || user.getRole().isClientRole()) {
+            throw new ValidationException("Client assignment is only for Manager, Ads manager, Designer and Accountant");
+        }
+        // Step 5: check every client id exists once the clients table is there.
+
+        Set<Long> wanted = new LinkedHashSet<>();
+        for (Long clientId : request.clientIds()) {
+            if (clientId != null && clientId > 0) {
+                wanted.add(clientId);
+            }
+        }
+        List<UserClientAccess> existing = accessRepository.findByUserId(user.getId());
+        Set<Long> existingIds = new LinkedHashSet<>();
+        for (UserClientAccess row : existing) {
+            existingIds.add(row.getClientId());
+        }
+
+        // delete only what was removed and insert only what is new (no clash on the unique key)
+        List<UserClientAccess> toRemove = existing.stream().filter(row -> !wanted.contains(row.getClientId())).toList();
+        accessRepository.deleteAll(toRemove);
+        for (Long clientId : wanted) {
+            if (!existingIds.contains(clientId)) {
+                accessRepository.save(new UserClientAccess(user.getId(), clientId));
+            }
+        }
+
+        auditService.record(AuditCategory.USER_ACCESS, null, user.getId(),
+                "Changed client access of " + user.getEmail() + " to " + wanted.size() + " client(s)");
+        return new UserClientAccessResponse(user.getId(), List.copyOf(new TreeSet<>(wanted)));
+    }
+
+    private User findUser(Long id) {
+        return userRepository.findById(id).orElseThrow(() -> new NotFoundException("User not found"));
+    }
+
+    private static String normalizeEmail(String email) {
+        return email.trim().toLowerCase();
+    }
+
+    private static String blankToNull(String value) {
+        return (value == null || value.isBlank()) ? null : value.trim();
+    }
+}

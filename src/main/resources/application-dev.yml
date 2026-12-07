@@ -1,0 +1,13 @@
+# Local development. Every value can be overridden with an environment variable.
+spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/kunash_crm?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8}
+spring.datasource.username=${DB_USERNAME:root}
+spring.datasource.password=${DB_PASSWORD:root}
+spring.jpa.show-sql=false
+  
+  # DEV ONLY values. Production must come from environment variables (see application-prod.properties).
+app.security.jwt-secret=${JWT_SECRET:dev-only-jwt-secret-please-change-it-before-production-0123456789}
+app.security.token-crypto-key=${TOKEN_CRYPTO_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+app.storage.local-path=${STORAGE_PATH:./uploads}
+
+logging.level.com.DM.CRM=DEBUG
+logging.level.org.flywaydb=INFO

@@ -1,0 +1,68 @@
+# Common settings. Profile files (application-dev.yml / application-prod.yml) add DB and secrets.
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+spring:
+  application:
+    name: CRM
+  banner:
+    location: classpath:banner.txt
+  profiles:
+    default: dev
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema. Hibernate never creates or changes tables.
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 30MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+# Which class runs for each outside service: mock now, live when the client gives keys.
+app:
+  provider:
+    meta: mock
+    google: mock
+    email: log
+    whatsapp: mock
+    payment: mock
+    storage: local
+    ai: demo
+  security:
+    issuer: kunash-crm
+    totp-issuer: Kunash CRM
+    access-token-minutes: 15
+    mfa-token-minutes: 5
+    refresh-token-days: 7
+    idle-timeout-minutes: 60
+    max-failed-logins: 5
+    lock-minutes: 15
+  storage:
+    local-path: /var/kunash/files
+  cors:
+    allowed-origins:
+      - http://localhost:5500
+      - http://127.0.0.1:5500
+      - http://localhost:3000
+      - http://localhost:8080
