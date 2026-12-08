@@ -14,6 +14,7 @@ import com.DM.CRM.exception.ConflictException;
 import com.DM.CRM.exception.NotFoundException;
 import com.DM.CRM.exception.ValidationException;
 import com.DM.CRM.mapper.UserMapper;
+import com.DM.CRM.repository.ClientRepository;
 import com.DM.CRM.repository.UserClientAccessRepository;
 import com.DM.CRM.repository.UserRepository;
 import com.DM.CRM.security.CurrentUserService;
@@ -48,19 +49,22 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserMapper userMapper;
     private final AuditService auditService;
+    private final ClientRepository clientRepository;
 
     public UserServiceImpl(UserRepository userRepository,
                            UserClientAccessRepository accessRepository,
                            CurrentUserService currentUserService,
                            PasswordEncoder passwordEncoder,
                            UserMapper userMapper,
-                           AuditService auditService) {
+                           AuditService auditService,
+                           ClientRepository clientRepository) {
         this.userRepository = userRepository;
         this.accessRepository = accessRepository;
         this.currentUserService = currentUserService;
         this.passwordEncoder = passwordEncoder;
         this.userMapper = userMapper;
         this.auditService = auditService;
+        this.clientRepository = clientRepository;
     }
 
     @Override
@@ -97,7 +101,9 @@ public class UserServiceImpl implements UserService {
         if (request.role().isClientRole() && request.clientId() == null) {
             throw new ValidationException("Client users must be linked to one client");
         }
-        // Step 5: also check that the client exists once the clients table is there.
+        if (request.role().isClientRole() && !clientRepository.existsById(request.clientId())) {
+            throw new ValidationException("Client not found");
+        }
 
         User user = new User();
         user.setEmail(email);
@@ -129,6 +135,9 @@ public class UserServiceImpl implements UserService {
         if (newRole.isClientRole() && request.clientId() == null) {
             throw new ValidationException("Client users must be linked to one client");
         }
+        if (newRole.isClientRole() && !clientRepository.existsById(request.clientId())) {
+            throw new ValidationException("Client not found");
+        }
 
         user.setFullName(request.fullName().trim());
         user.setPhone(blankToNull(request.phone()));
@@ -158,7 +167,11 @@ public class UserServiceImpl implements UserService {
         if (user.getRole() == Role.OWNER || user.getRole().isClientRole()) {
             throw new ValidationException("Client assignment is only for Manager, Ads manager, Designer and Accountant");
         }
-        // Step 5: check every client id exists once the clients table is there.
+        for (Long clientId : request.clientIds()) {
+            if (clientId != null && !clientRepository.existsById(clientId)) {
+                throw new ValidationException("Client " + clientId + " not found");
+            }
+        }
 
         Set<Long> wanted = new LinkedHashSet<>();
         for (Long clientId : request.clientIds()) {

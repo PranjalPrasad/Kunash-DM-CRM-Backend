@@ -12,7 +12,8 @@ public enum AuditCategory {
     BILLING("Billing"),
     SECURITY("Security"),
     DATA_EXPORT("Data export"),
-    SETTINGS("Settings");
+    SETTINGS("Settings"),
+    CLIENT("Client");
 
     private final String label;
 

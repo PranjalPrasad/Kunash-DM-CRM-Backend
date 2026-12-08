@@ -20,4 +20,8 @@ public interface UserClientAccessRepository extends JpaRepository<UserClientAcce
     List<Long> findClientIdsByUserId(@Param("userId") Long userId);
 
     void deleteByUserId(Long userId);
+
+    /** Step 7: staff users assigned to one client (to notify them). */
+    @Query("select a.userId from UserClientAccess a where a.clientId = :clientId")
+    List<Long> findUserIdsByClientId(@Param("clientId") Long clientId);
 }
