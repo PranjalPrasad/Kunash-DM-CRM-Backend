@@ -1,9 +1,11 @@
 package com.DM.CRM.listener;
 
 import com.DM.CRM.dto.requestDto.NotificationRequest;
+import com.DM.CRM.entity.Campaign;
 import com.DM.CRM.entity.Client;
 import com.DM.CRM.entity.Task;
 import com.DM.CRM.entity.TaskLog;
+import com.DM.CRM.enums.CampaignStatus;
 import com.DM.CRM.enums.EntityStatus;
 import com.DM.CRM.enums.NotificationType;
 import com.DM.CRM.enums.Role;
@@ -13,6 +15,7 @@ import com.DM.CRM.enums.TaskRelatedType;
 import com.DM.CRM.enums.TaskSource;
 import com.DM.CRM.enums.TaskStatus;
 import com.DM.CRM.event.CreativeOutdatedEvent;
+import com.DM.CRM.repository.CampaignRepository;
 import com.DM.CRM.repository.ClientRepository;
 import com.DM.CRM.repository.TaskAssigneeRepository;
 import com.DM.CRM.repository.TaskLogRepository;
@@ -42,17 +45,20 @@ public class PriceChangedTaskListener {
     private final TaskLogRepository logRepository;
     private final TaskAssigneeRepository assigneeRepository;
     private final ClientRepository clientRepository;
+    private final CampaignRepository campaignRepository;
     private final NotificationService notificationService;
 
     public PriceChangedTaskListener(TaskRepository taskRepository,
                                     TaskLogRepository logRepository,
                                     TaskAssigneeRepository assigneeRepository,
                                     ClientRepository clientRepository,
+                                    CampaignRepository campaignRepository,
                                     NotificationService notificationService) {
         this.taskRepository = taskRepository;
         this.logRepository = logRepository;
         this.assigneeRepository = assigneeRepository;
         this.clientRepository = clientRepository;
+        this.campaignRepository = campaignRepository;
         this.notificationService = notificationService;
     }
 
@@ -68,7 +74,7 @@ public class PriceChangedTaskListener {
             return;
         }
         Long assigneeId = findAssignee(event.clientId());
-        TaskPriority priority = event.campaignId() == null ? TaskPriority.HIGH : TaskPriority.URGENT;
+        TaskPriority priority = priorityFor(event.campaignId());
         LocalDate due = DateTimeUtil.today().plusDays(priority == TaskPriority.URGENT ? 1 : 3);
 
         Task task = new Task();
@@ -91,6 +97,25 @@ public class PriceChangedTaskListener {
                     cut("Revise " + event.creativeTitle() + " and send it for client approval", 480),
                     saved.getId(), "tasks.html?id=" + saved.getId()));
         }
+    }
+
+    /**
+     * URGENT when the linked campaign is running now (Active or Paused), or it starts or ends within 7 days.
+     * HIGH when there is no campaign, the campaign is Completed, or it is further away.
+     */
+    private TaskPriority priorityFor(Long campaignId) {
+        if (campaignId == null) {
+            return TaskPriority.HIGH;
+        }
+        Campaign campaign = campaignRepository.findById(campaignId).orElse(null);
+        if (campaign == null || campaign.getStatus() == CampaignStatus.COMPLETED) {
+            return TaskPriority.HIGH;
+        }
+        if (campaign.getStatus() == CampaignStatus.ACTIVE || campaign.getStatus() == CampaignStatus.PAUSED) {
+            return TaskPriority.URGENT;
+        }
+        long daysToStart = DateTimeUtil.daysBetween(DateTimeUtil.today(), campaign.getStartDate());
+        return daysToStart <= 7 ? TaskPriority.URGENT : TaskPriority.HIGH;
     }
 
     private Long findAssignee(Long clientId) {

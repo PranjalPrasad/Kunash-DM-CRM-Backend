@@ -37,6 +37,7 @@ import com.DM.CRM.provider.dto.MetaLeadData;
 import com.DM.CRM.provider.dto.MetaPageInfo;
 import com.DM.CRM.provider.dto.MetaTokenResult;
 import com.DM.CRM.repository.AdAccountRepository;
+import com.DM.CRM.repository.CampaignRepository;
 import com.DM.CRM.repository.ClientRepository;
 import com.DM.CRM.repository.IntegrationLogRepository;
 import com.DM.CRM.repository.MetaConnectionRepository;
@@ -80,6 +81,7 @@ public class MetaIntegrationServiceImpl implements MetaIntegrationService {
     private final MetaFormLinkRepository formLinkRepository;
     private final OAuthTokenRepository tokenRepository;
     private final AdAccountRepository adAccountRepository;
+    private final CampaignRepository campaignRepository;
     private final IntegrationLogRepository logRepository;
     private final ClientRepository clientRepository;
     private final UserRepository userRepository;
@@ -100,6 +102,7 @@ public class MetaIntegrationServiceImpl implements MetaIntegrationService {
                                       MetaFormLinkRepository formLinkRepository,
                                       OAuthTokenRepository tokenRepository,
                                       AdAccountRepository adAccountRepository,
+                                      CampaignRepository campaignRepository,
                                       IntegrationLogRepository logRepository,
                                       ClientRepository clientRepository,
                                       UserRepository userRepository,
@@ -119,6 +122,7 @@ public class MetaIntegrationServiceImpl implements MetaIntegrationService {
         this.formLinkRepository = formLinkRepository;
         this.tokenRepository = tokenRepository;
         this.adAccountRepository = adAccountRepository;
+        this.campaignRepository = campaignRepository;
         this.logRepository = logRepository;
         this.clientRepository = clientRepository;
         this.userRepository = userRepository;
@@ -319,6 +323,7 @@ public class MetaIntegrationServiceImpl implements MetaIntegrationService {
         link.setConnectionId(connection.getId());
         link.setFormId(form.formId());
         link.setFormName(request.formName() != null && !request.formName().isBlank() ? request.formName().trim() : form.formName());
+        checkCampaign(clientId, request.campaignId());
         link.setCampaignId(request.campaignId());
         link.setOwnerUserId(owner.getId());
         link.setActive(true);
@@ -340,6 +345,7 @@ public class MetaIntegrationServiceImpl implements MetaIntegrationService {
             link.setOwnerUserId(checkOwner(link.getClientId(), request.ownerUserId()).getId());
         }
         if (request.campaignId() != null) {
+            checkCampaign(link.getClientId(), request.campaignId());
             link.setCampaignId(request.campaignId());
         }
         if (request.active() != null) {
@@ -483,6 +489,12 @@ public class MetaIntegrationServiceImpl implements MetaIntegrationService {
             }
         }
         return user;
+    }
+
+    private void checkCampaign(Long clientId, Long campaignId) {
+        if (campaignId != null && !campaignRepository.existsByIdAndClientId(campaignId, clientId)) {
+            throw new ValidationException("Campaign not found for this client");
+        }
     }
 
     private void checkClientExists(Long clientId) {

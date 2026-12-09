@@ -5,6 +5,7 @@ import com.DM.CRM.exception.NotConfiguredException;
 import com.DM.CRM.provider.MetaProvider;
 import com.DM.CRM.provider.dto.MetaAdAccountInfo;
 import com.DM.CRM.provider.dto.MetaFormInfo;
+import com.DM.CRM.provider.dto.MetaInsightRow;
 import com.DM.CRM.provider.dto.MetaLeadData;
 import com.DM.CRM.provider.dto.MetaPageInfo;
 import com.DM.CRM.provider.dto.MetaTokenResult;
@@ -17,6 +18,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -79,6 +82,19 @@ public class LiveMetaProvider implements MetaProvider {
     @Override
     public MetaLeadData buildTestLead(String pageId, String formId) {
         throw new NotConfiguredException("Test leads are available in mock mode only. Use Meta's Lead Ads Testing Tool in live mode.");
+    }
+
+    @Override
+    public String createCampaign(String accessToken, String adAccountExternalId, String name, String objective,
+                                 BigDecimal totalBudget, LocalDate startDate, LocalDate endDate) {
+        // TODO: POST /{ad-account-id}/campaigns with name, objective, status=PAUSED; return the new id
+        throw notFinished("createCampaign");
+    }
+
+    @Override
+    public List<MetaInsightRow> fetchInsights(String accessToken, String externalCampaignId, LocalDate from, LocalDate to) {
+        // TODO: GET /{campaign-id}/insights?time_increment=1&time_range=... (spend, impressions, reach, clicks, actions[lead])
+        throw notFinished("fetchInsights");
     }
 
     @Override

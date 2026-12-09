@@ -32,6 +32,7 @@ import com.DM.CRM.exception.NotFoundException;
 import com.DM.CRM.exception.ValidationException;
 import com.DM.CRM.mapper.CreativeMapper;
 import com.DM.CRM.repository.ApprovalRecordRepository;
+import com.DM.CRM.repository.CampaignRepository;
 import com.DM.CRM.repository.ClientRepository;
 import com.DM.CRM.repository.CreativeCommentRepository;
 import com.DM.CRM.repository.CreativeRepository;
@@ -90,6 +91,7 @@ public class CreativeServiceImpl implements CreativeService {
     private final MediaFileRepository mediaFileRepository;
     private final ProductRepository productRepository;
     private final ClientRepository clientRepository;
+    private final CampaignRepository campaignRepository;
     private final UserRepository userRepository;
     private final CurrentUserService currentUserService;
     private final ClientAccessService clientAccessService;
@@ -105,6 +107,7 @@ public class CreativeServiceImpl implements CreativeService {
                                MediaFileRepository mediaFileRepository,
                                ProductRepository productRepository,
                                ClientRepository clientRepository,
+                               CampaignRepository campaignRepository,
                                UserRepository userRepository,
                                CurrentUserService currentUserService,
                                ClientAccessService clientAccessService,
@@ -119,6 +122,7 @@ public class CreativeServiceImpl implements CreativeService {
         this.mediaFileRepository = mediaFileRepository;
         this.productRepository = productRepository;
         this.clientRepository = clientRepository;
+        this.campaignRepository = campaignRepository;
         this.userRepository = userRepository;
         this.currentUserService = currentUserService;
         this.clientAccessService = clientAccessService;
@@ -256,6 +260,7 @@ public class CreativeServiceImpl implements CreativeService {
         Long clientId = request.clientId();
         checkClientExists(clientId);
         checkProduct(clientId, request.productId());
+        checkCampaign(clientId, request.campaignId());
         List<MediaFile> media = loadMedia(clientId, request.format(), request.mediaFileIds(), request.submit());
 
         Creative creative = new Creative();
@@ -287,6 +292,7 @@ public class CreativeServiceImpl implements CreativeService {
         clientAccessService.assertCanAccess(creative.getClientId());
 
         checkProduct(creative.getClientId(), request.productId());
+        checkCampaign(creative.getClientId(), request.campaignId());
         String offer = blankToNull(request.offer());
         String caption = blankToNull(request.caption());
         String link = blankToNull(request.link());
@@ -604,6 +610,12 @@ public class CreativeServiceImpl implements CreativeService {
                 .orElseThrow(() -> new ValidationException("Product not found"));
         if (!product.getClientId().equals(clientId)) {
             throw new ValidationException("Product belongs to another client");
+        }
+    }
+
+    private void checkCampaign(Long clientId, Long campaignId) {
+        if (campaignId != null && !campaignRepository.existsByIdAndClientId(campaignId, clientId)) {
+            throw new ValidationException("Campaign not found for this client");
         }
     }
 

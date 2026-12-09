@@ -4,17 +4,22 @@ import com.DM.CRM.config.MetaProperties;
 import com.DM.CRM.provider.MetaProvider;
 import com.DM.CRM.provider.dto.MetaAdAccountInfo;
 import com.DM.CRM.provider.dto.MetaFormInfo;
+import com.DM.CRM.provider.dto.MetaInsightRow;
 import com.DM.CRM.provider.dto.MetaLeadData;
 import com.DM.CRM.provider.dto.MetaPageInfo;
 import com.DM.CRM.provider.dto.MetaTokenResult;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 
 /**
@@ -79,6 +84,32 @@ public class MockMetaProvider implements MetaProvider {
         fields.put("email", "test.lead@example.com");
         fields.put("city", "Pune");
         return new MetaLeadData("mock_lead_" + UUID.randomUUID(), formId, pageId, Instant.now(), fields);
+    }
+
+    @Override
+    public String createCampaign(String accessToken, String adAccountExternalId, String name, String objective,
+                                 BigDecimal totalBudget, LocalDate startDate, LocalDate endDate) {
+        return "mock_cmp_" + UUID.randomUUID();
+    }
+
+    /** Made-up but repeatable numbers: the same campaign and day always give the same row. At most 92 days. */
+    @Override
+    public List<MetaInsightRow> fetchInsights(String accessToken, String externalCampaignId, LocalDate from, LocalDate to) {
+        List<MetaInsightRow> rows = new ArrayList<>();
+        LocalDate day = from;
+        int count = 0;
+        while (!day.isAfter(to) && count < 92) {
+            Random random = new Random(externalCampaignId.hashCode() * 31L + day.toEpochDay());
+            long impressions = 8000 + random.nextInt(22000);
+            long clicks = Math.max(1, impressions * (8 + random.nextInt(25)) / 1000);
+            long reach = impressions * 70 / 100;
+            long leads = clicks * (3 + random.nextInt(8)) / 100;
+            BigDecimal spend = BigDecimal.valueOf(500 + random.nextInt(2000)).setScale(2);
+            rows.add(new MetaInsightRow(day, spend, impressions, reach, clicks, leads));
+            day = day.plusDays(1);
+            count++;
+        }
+        return rows;
     }
 
     @Override

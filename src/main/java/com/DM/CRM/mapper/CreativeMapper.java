@@ -4,6 +4,7 @@ import com.DM.CRM.dto.responseDto.CreativeCommentResponse;
 import com.DM.CRM.dto.responseDto.CreativeMediaResponse;
 import com.DM.CRM.dto.responseDto.CreativeResponse;
 import com.DM.CRM.dto.responseDto.CreativeVersionResponse;
+import com.DM.CRM.entity.Campaign;
 import com.DM.CRM.entity.Client;
 import com.DM.CRM.entity.Creative;
 import com.DM.CRM.entity.CreativeComment;
@@ -13,6 +14,7 @@ import com.DM.CRM.entity.MediaFile;
 import com.DM.CRM.entity.Product;
 import com.DM.CRM.entity.User;
 import com.DM.CRM.enums.CreativeStatus;
+import com.DM.CRM.repository.CampaignRepository;
 import com.DM.CRM.repository.ClientRepository;
 import com.DM.CRM.repository.CreativeVersionMediaRepository;
 import com.DM.CRM.repository.CreativeVersionRepository;
@@ -38,6 +40,7 @@ import java.util.Set;
 public class CreativeMapper {
 
     private final ClientRepository clientRepository;
+    private final CampaignRepository campaignRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final MediaFileRepository mediaFileRepository;
@@ -45,12 +48,14 @@ public class CreativeMapper {
     private final CreativeVersionMediaRepository versionMediaRepository;
 
     public CreativeMapper(ClientRepository clientRepository,
+                          CampaignRepository campaignRepository,
                           ProductRepository productRepository,
                           UserRepository userRepository,
                           MediaFileRepository mediaFileRepository,
                           CreativeVersionRepository versionRepository,
                           CreativeVersionMediaRepository versionMediaRepository) {
         this.clientRepository = clientRepository;
+        this.campaignRepository = campaignRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
         this.mediaFileRepository = mediaFileRepository;
@@ -71,7 +76,11 @@ public class CreativeMapper {
         Set<Long> creativeIds = new HashSet<>();
         Set<Long> clientIds = new HashSet<>();
         Set<Long> productIds = new HashSet<>();
+        Set<Long> campaignIds = new HashSet<>();
         for (Creative creative : creatives) {
+            if (creative.getCampaignId() != null) {
+                campaignIds.add(creative.getCampaignId());
+            }
             creativeIds.add(creative.getId());
             clientIds.add(creative.getClientId());
             if (creative.getProductId() != null) {
@@ -86,6 +95,12 @@ public class CreativeMapper {
         if (!productIds.isEmpty()) {
             for (Product product : productRepository.findAllById(productIds)) {
                 productNames.put(product.getId(), product.getName());
+            }
+        }
+        Map<Long, String> campaignNames = new HashMap<>();
+        if (!campaignIds.isEmpty()) {
+            for (Campaign campaign : campaignRepository.findAllById(campaignIds)) {
+                campaignNames.put(campaign.getId(), campaign.getName());
             }
         }
         // files of the current version of every creative
@@ -104,6 +119,7 @@ public class CreativeMapper {
         for (Creative creative : creatives) {
             result.add(build(creative, clientNames.get(creative.getClientId()),
                     productNames.get(creative.getProductId()),
+                    campaignNames.get(creative.getCampaignId()),
                     mediaByCreative.getOrDefault(creative.getId(), new ArrayList<>())));
         }
         return result;
@@ -199,7 +215,8 @@ public class CreativeMapper {
         return result;
     }
 
-    private CreativeResponse build(Creative creative, String clientName, String productName, List<CreativeMediaResponse> media) {
+    private CreativeResponse build(Creative creative, String clientName, String productName, String campaignName,
+                                   List<CreativeMediaResponse> media) {
         Integer waitingDays = null;
         if (creative.getStatus() == CreativeStatus.WAITING_FOR_APPROVAL && creative.getSubmittedAt() != null) {
             waitingDays = (int) Duration.between(creative.getSubmittedAt(), Instant.now()).toDays();
@@ -211,7 +228,7 @@ public class CreativeMapper {
                 creative.getProductId(),
                 productName,
                 creative.getCampaignId(),
-                null,
+                campaignName,
                 creative.getTitle(),
                 creative.getFormat(),
                 creative.getFormat().getLabel(),
