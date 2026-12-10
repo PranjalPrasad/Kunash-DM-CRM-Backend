@@ -13,7 +13,8 @@ public enum AuditCategory {
     SECURITY("Security"),
     DATA_EXPORT("Data export"),
     SETTINGS("Settings"),
-    CLIENT("Client");
+    CLIENT("Client"),
+    LEAD("Lead");
 
     private final String label;
 
