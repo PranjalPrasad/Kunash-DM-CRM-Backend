@@ -87,7 +87,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Void>> handleUploadSize(MaxUploadSizeExceededException ex) {
-        return build(HttpStatus.PAYLOAD_TOO_LARGE, "File is too large", "FILE_TOO_LARGE");
+        return build(HttpStatus.CONTENT_TOO_LARGE, "File is too large", "FILE_TOO_LARGE");
     }
 
     @ExceptionHandler(Exception.class)

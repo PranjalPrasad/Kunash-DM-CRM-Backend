@@ -57,7 +57,7 @@ public class ReportPdfRenderer {
             document.add(new Paragraph(" ", font(false, 6)));
 
             addTable(document, "Summary", new String[]{"Spend (Rs.)", "Impressions", "Clicks", "Leads", "Conversions",
-                    "CTR %", "CPC (Rs.)", "Cost per lead (Rs.)", "Conv. rate %"}, List.of(summaryCells(data.totals())), false);
+                    "CTR %", "CPC (Rs.)", "Cost per lead (Rs.)", "Conv. rate %"}, List.<String[]>of(summaryCells(data.totals())), false);
             addTable(document, "By client", rowHeads("Client"), rowCells(data.byClient()), true);
             addTable(document, "By campaign", rowHeads("Campaign"), rowCells(data.byCampaign()), true);
             addTable(document, "By platform", rowHeads("Platform"), rowCells(data.byPlatform()), true);
@@ -65,7 +65,7 @@ public class ReportPdfRenderer {
                     "Conversions", "CTR %", "Cost per lead (Rs.)"}, dayCells(data.byDay()), true);
 
             addTable(document, "Leads received in this period", new String[]{"Received", "Open", "Won", "Lost"},
-                    List.of(new String[]{count(data.leads().received()), count(data.leads().open()),
+                    List.<String[]>of(new String[]{count(data.leads().received()), count(data.leads().open()),
                             count(data.leads().won()), count(data.leads().lost())}), false);
             List<String[]> sources = new ArrayList<>();
             for (ReportCountResponse source : data.leads().bySource()) {
